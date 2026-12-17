@@ -1,0 +1,63 @@
+import SwiftUI
+
+struct RootView: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var selectedTab = 0
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.035, green: 0.045, blue: 0.065).ignoresSafeArea()
+            VStack(spacing: 0) {
+                header
+                Group {
+                    switch selectedTab {
+                    case 0: UsernameFinderView()
+                    case 1: CleanupView()
+                    default: AccountView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                bottomBar
+            }
+        }
+        .tint(Color(red: 0.28, green: 0.62, blue: 0.98))
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 13).fill(Color.blue.opacity(0.2)).frame(width: 42, height: 42)
+                Image(systemName: "paperplane.fill").foregroundStyle(.blue).font(.system(size: 19))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Telegram Tools").font(.system(size: 20, weight: .bold))
+                Text("Утилиты для Telegram").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Circle().fill(appState.isConnected ? .green : .orange).frame(width: 8, height: 8)
+            Text(appState.isConnected ? "Подключено" : "Не подключено").font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 0) {
+            tab("at", "Username", 0)
+            tab("trash", "Очистка", 1)
+            tab("person.crop.circle", "Аккаунт", 2)
+        }
+        .padding(.top, 10).padding(.bottom, 6)
+        .background(Color(red: 0.07, green: 0.085, blue: 0.12))
+    }
+
+    private func tab(_ icon: String, _ title: String, _ index: Int) -> some View {
+        Button { selectedTab = index } label: {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
+                Text(title).font(.system(size: 10, weight: .medium))
+            }
+            .foregroundStyle(selectedTab == index ? Color.blue : Color.gray)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
