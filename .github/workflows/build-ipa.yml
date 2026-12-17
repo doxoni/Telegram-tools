@@ -25,20 +25,28 @@ jobs:
           unzip -q TelegramTools-starter.zip -d source
           test -f source/TelegramTools/project.yml
 
-      - name: Export Swift sources to repository
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Apply tracked Swift sources
         run: |
-          test -d source/TelegramTools/TelegramTools
-          mkdir -p TelegramTools
-          cp -R source/TelegramTools/TelegramTools/. TelegramTools/
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add TelegramTools
-          if ! git diff --cached --quiet; then
-            git commit -m "Export app Swift sources for direct editing"
-            git push
-          fi
+          test -d TelegramTools
+          cp -R TelegramTools/. source/TelegramTools/TelegramTools/
+
+      - name: Generate app icon asset
+        run: |
+          mkdir -p source/TelegramTools/TelegramTools/Assets.xcassets/AppIcon.appiconset
+          swift .github/scripts/generate_app_icon.swift source/TelegramTools/TelegramTools/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          cat > source/TelegramTools/TelegramTools/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
+          {
+            "images": [
+              {
+                "filename": "AppIcon.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": { "author": "xcode", "version": 1 }
+          }
+          JSON
 
       - name: Prepare project configuration
         run: ruby .github/scripts/prepare_project.rb source/TelegramTools/project.yml
@@ -60,6 +68,7 @@ jobs:
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/TelegramTools.app"
           test -d "$APP_PATH"
+          test -f "$APP_PATH/AppIcon60x60@2x.png" || find "$APP_PATH" -iname '*AppIcon*' -print
           mkdir -p ipa/Payload
           cp -R "$APP_PATH" ipa/Payload/
           cd ipa
