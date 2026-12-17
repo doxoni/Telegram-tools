@@ -1,12 +1,7 @@
-
-name: Build Telegram Tools
+name: Build Telegram Tools (manual)
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'TelegramTools-starter.zip'
-      - '.github/workflows/build.yml'
 
 permissions:
   contents: write
@@ -14,7 +9,6 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,38 +18,37 @@ jobs:
 
       - name: Extract project
         run: |
-          unzip -o TelegramTools-starter.zip
-          cd TelegramTools
-          xcodegen generate
+          test -f TelegramTools-starter.zip
+          unzip -oq TelegramTools-starter.zip
+          test -f TelegramTools/ project.yml || test -f TelegramTools/project.yml
 
-      - name: Resolve packages
+      - name: Prepare project configuration
+        run: ruby .github/scripts/prepare_project.rb TelegramTools/project.yml
+
+      - name: Generate Xcode project
+        working-directory: TelegramTools
+        run: xcodegen generate
+
+      - name: Resolve Swift packages
+        working-directory: TelegramTools
+        run: xcodebuild -resolvePackageDependencies -project TelegramTools.xcodeproj -scheme TelegramTools
+
+      - name: Build unsigned app
+        working-directory: TelegramTools
+        run: xcodebuild -project TelegramTools.xcodeproj -scheme TelegramTools -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
         run: |
-          cd TelegramTools
-          xcodebuild -resolvePackageDependencies \
-            -project TelegramTools.xcodeproj \
-            -scheme TelegramTools
+          test -d TelegramTools/build/Build/Products/Release-iphoneos/TelegramTools.app
+          mkdir -p ipa/Payload
+          cp -R TelegramTools/build/Build/Products/Release-iphoneos/TelegramTools.app ipa/Payload/
+          cd ipa
+          /usr/bin/zip -qry ../TelegramTools.ipa Payload
 
-      - name: Build app
-        run: |
-          cd TelegramTools
-          xcodebuild \
-            -project TelegramTools.xcodeproj \
-            -scheme TelegramTools \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO
-
-      - name: Create IPA
-        run: |
-          mkdir -p Payload
-          cp -R TelegramTools/build/Build/Products/Release-iphoneos/TelegramTools.app Payload/
-          zip -r TelegramTools.ipa Payload
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Telegram Tools v1.0.${{ github.run_number }}
-          generate_release_notes: true
-          files: TelegramTools.ipa
+          name: TelegramTools-IPA
+          path: TelegramTools.ipa
+          if-no-files-found: error
+          retention-days: 30
