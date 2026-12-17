@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    timeout-minutes: 300
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -47,6 +48,34 @@ jobs:
             "info": { "author": "xcode", "version": 1 }
           }
           JSON
+
+      - name: Restore TDLib cache
+        id: tdlib-cache
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: tdlib-ios-device-ba53e6aefe05047ca11c476bfad519c5d580e7d5-v1
+
+      - name: Build TDLib for iPhone
+        if: steps.tdlib-cache.outputs.cache-hit != 'true'
+        run: |
+          brew install gperf cmake coreutils
+          git clone https://github.com/tdlib/td.git "$RUNNER_TEMP/td"
+          cd "$RUNNER_TEMP/td"
+          git checkout ba53e6aefe05047ca11c476bfad519c5d580e7d5
+          cmake -S . -B native-build -DTD_GENERATE_SOURCE_FILES=ON
+          cmake --build native-build -j 3
+          cd example/ios
+          sed -i '' 's/^platforms=.*/platforms="iOS"/' build.sh build-openssl.sh
+          sed -i '' 's/simulators="0 1"/simulators="0"/' build.sh build-openssl.sh
+          bash ./build-openssl.sh
+          bash ./build.sh
+          mkdir -p "$GITHUB_WORKSPACE/vendor/include"
+          cp -R tdjson/libtdjson.xcframework "$GITHUB_WORKSPACE/vendor/"
+          cp -R tdjson/iOS/include/. "$GITHUB_WORKSPACE/vendor/include/"
+
+      - name: Install TDLib in project
+        run: cp -R vendor source/TelegramTools/vendor
 
       - name: Prepare project configuration
         run: ruby .github/scripts/prepare_project.rb source/TelegramTools/project.yml

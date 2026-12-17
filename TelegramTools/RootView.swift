@@ -3,6 +3,8 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var appState: AppState
     @State private var selectedTab = 0
+    @StateObject private var dataAuth = AuthViewModel()
+    @StateObject private var dataReport = ReportRunner()
 
     var body: some View {
         ZStack {
@@ -13,6 +15,7 @@ struct RootView: View {
                     switch selectedTab {
                     case 0: UsernameFinderView()
                     case 1: CleanupView()
+                    case 3: DataToolsView(auth: dataAuth, report: dataReport)
                     default: AccountView()
                     }
                 }
@@ -45,6 +48,7 @@ struct RootView: View {
             tab("at", "Username", 0)
             tab("trash", "Очистка", 1)
             tab("person.crop.circle", "Аккаунт", 2)
+            tab("doc.text", "Данные", 3)
         }
         .padding(.top, 10).padding(.bottom, 6)
         .background(Color(red: 0.07, green: 0.085, blue: 0.12))

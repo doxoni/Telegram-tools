@@ -1,0 +1,7 @@
+*.session
+*.session-*
+tdata/
+__pycache__/
+.venv/
+vendor/
+source/
