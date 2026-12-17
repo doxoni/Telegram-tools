@@ -15,6 +15,10 @@ jobs:
         run: |
           swiftc TelegramTools/FolderRules.swift TelegramTools/PersonalStats.swift tests/main.swift -o "$RUNNER_TEMP/checks"
           "$RUNNER_TEMP/checks"
+      - name: Check offline archive and calendar
+        run: |
+          swiftc TelegramTools/OfflineArchive.swift tests/archive/main.swift -o "$RUNNER_TEMP/archive-checks"
+          "$RUNNER_TEMP/archive-checks"
       - name: Typecheck iOS sources without linking TDLib
         run: |
           cat > "$RUNNER_TEMP/td_stub.h" <<'HEADER'

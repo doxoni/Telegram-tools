@@ -5,6 +5,7 @@ struct RootView: View {
     @State private var selectedTab = 0
     @StateObject private var dataAuth = AuthViewModel()
     @StateObject private var dataReport = ReportRunner()
+    @StateObject private var archiveStore = OfflineArchiveStore()
 
     var body: some View {
         ZStack {
@@ -16,6 +17,7 @@ struct RootView: View {
                     case 0: UsernameFinderView()
                     case 1: CleanupView()
                     case 3: DataToolsView(auth: dataAuth, report: dataReport)
+                    case 4: OfflineArchiveView(store: archiveStore)
                     default: AccountView()
                     }
                 }
@@ -49,6 +51,7 @@ struct RootView: View {
             tab("trash", "Очистка", 1)
             tab("person.crop.circle", "Аккаунт", 2)
             tab("doc.text", "Данные", 3)
+            tab("calendar", "Архив", 4)
         }
         .padding(.top, 10).padding(.bottom, 6)
         .background(Color(red: 0.07, green: 0.085, blue: 0.12))
