@@ -20,7 +20,7 @@ jobs:
         run: |
           test -f TelegramTools-starter.zip
           unzip -oq TelegramTools-starter.zip
-          test -f TelegramTools/ project.yml || test -f TelegramTools/project.yml
+          test -f TelegramTools/project.yml
 
       - name: Prepare project configuration
         run: ruby .github/scripts/prepare_project.rb TelegramTools/project.yml
