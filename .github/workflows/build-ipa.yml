@@ -25,6 +25,21 @@ jobs:
           unzip -q TelegramTools-starter.zip -d source
           test -f source/TelegramTools/project.yml
 
+      - name: Export Swift sources to repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -d source/TelegramTools/TelegramTools
+          mkdir -p TelegramTools
+          cp -R source/TelegramTools/TelegramTools/. TelegramTools/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add TelegramTools
+          if ! git diff --cached --quiet; then
+            git commit -m "Export app Swift sources for direct editing"
+            git push
+          fi
+
       - name: Prepare project configuration
         run: ruby .github/scripts/prepare_project.rb source/TelegramTools/project.yml
 
