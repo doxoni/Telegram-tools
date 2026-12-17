@@ -44,24 +44,26 @@ struct DataToolsView: View {
                     Section("Аккаунт") {
                         Text(auth.myName.isEmpty ? "Получаем профиль…" : auth.myName)
                         Button("Другой аккаунт") {
+                            report.folderDraft = nil
                             report.chats = []
                             report.yearReport = nil
                             report.exportURL = nil
                             auth.startNewAccount()
                         }.disabled(report.isRunning)
                     }
-                    Section("Итоги года") {
+                    Section("Личная статистика и итоги года") {
                         Button("Посчитать итоги года") {
                             if let client = auth.client {
                                 report.startYearReport(client: client, myId: auth.myId, speed: .normal)
                             }
                         }.disabled(report.isRunning || auth.myId == 0)
-                        Text("По доступным личным чатам за текущий год. Активное время — приблизительная оценка.")
+                        Text("По доступным личным чатам основной папки за текущий год, включая ботов. Часы и дни — по твоим сообщениям; серия общения — дни с сообщениями в одном чате. Прочтения не учитываются.")
                             .font(.caption)
                         if let lines = report.yearReport {
                             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in Text(line) }
                         }
                     }
+                    FolderToolsView(auth: auth, report: report)
                     Section("Экспорт переписки в JSON") {
                         Button("Загрузить список чатов") {
                             if let client = auth.client { report.loadChats(client: client) }

@@ -23,6 +23,7 @@ extension ReportRunner {
     func startYearReport(client: TDLibClient, myId: Int, speed: Speed) {
         guard !isRunning else { return }
         isRunning = true
+        isPaused = false
         worker = Task { await runYearReport(client: client, myId: myId, speed: speed) }
     }
 
@@ -42,6 +43,7 @@ extension ReportRunner {
             let chats = try await privateChats(client: client, myId: myId)
             append("Личных чатов: \(chats.count)")
 
+            var personal = PersonalStats()
             var mine = 0
             var theirs = 0
             var activeSeconds = 0
@@ -54,6 +56,7 @@ extension ReportRunner {
             for chat in chats {
                 let msgs = try await yearMessages(client: client, chatId: chat.id, yearStart: yearStart)
                 guard let first = msgs.first else { continue }
+                personal.addChat(title: "\(chat.title) [\(chat.id)]", messages: msgs.map { (date: $0.date, outgoing: $0.outgoing) }, calendar: calendar)
                 append("  \(chat.title): \(msgs.count) сообщ.")
 
                 let chatMine = msgs.filter { $0.outgoing }.count
@@ -110,6 +113,8 @@ extension ReportRunner {
                 lines.append("Дольше всех без ответа: \(duration(u.seconds)) — \(u.chat)")
             }
 
+            lines.append(contentsOf: personal.lines(calendar: calendar))
+            lines.append("Время: \(calendar.timeZone.identifier). Кто пишет первым: возобновление после паузы от 24 часов, по доступной истории.")
             for line in lines { append(line) }
             yearReport = lines
             append("Готово.")
@@ -121,6 +126,7 @@ extension ReportRunner {
             append("Ошибка: \(error.localizedDescription)")
         }
         isRunning = false
+        isPaused = false
     }
 
     // MARK: - Помощники

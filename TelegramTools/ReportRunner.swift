@@ -14,6 +14,7 @@ final class ReportRunner: ObservableObject {
     @Published var isRunning = false
     @Published var isPaused = false
     @Published var log = ""
+    @Published var folderDraft: FolderDraft?
     @Published var yearReport: [String]?
     @Published var chats: [ExportChat] = []
     @Published var exportURL: URL?

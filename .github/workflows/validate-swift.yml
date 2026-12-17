@@ -1,0 +1,31 @@
+name: Validate Swift data tools
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check folder rules and statistics
+        run: |
+          swiftc TelegramTools/FolderRules.swift TelegramTools/PersonalStats.swift tests/main.swift -o "$RUNNER_TEMP/checks"
+          "$RUNNER_TEMP/checks"
+      - name: Typecheck iOS sources without linking TDLib
+        run: |
+          cat > "$RUNNER_TEMP/td_stub.h" <<'HEADER'
+          void *td_json_client_create(void);
+          void td_json_client_send(void *, const char *);
+          const char *td_json_client_receive(void *, double);
+          void td_json_client_destroy(void *);
+          HEADER
+          xcrun swiftc -typecheck -swift-version 5 -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios16.0-simulator -import-objc-header "$RUNNER_TEMP/td_stub.h" TelegramTools/*.swift
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check local login helper
+        run: python -m unittest discover -s pc -p test_login_bridge.py -v
