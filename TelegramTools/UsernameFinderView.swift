@@ -5,14 +5,17 @@ struct UsernameFinderView: View {
     @State private var targetCount = 10
     @State private var candidates: [String] = []
     @State private var isSearching = false
-    @State private var notice = "Сначала добавь и отметь аккаунты в разделе «Аккаунт»."\n    @EnvironmentObject private var appState: AppState
+    @State private var notice = "Сначала добавь и отметь аккаунты в разделе «Аккаунт»."
+    @EnvironmentObject private var appState: AppState
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 titleBlock
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Параметры поиска").font(.headline)\n                    Label("\(appState.selectedAccounts.count) выбранных аккаунтов", systemImage: "person.2")\n                        .font(.caption).foregroundStyle(appState.selectedAccounts.isEmpty ? .orange : .green)
+                    Text("Параметры поиска").font(.headline)
+                    Label("\(appState.selectedAccounts.count) выбранных аккаунтов", systemImage: "person.2")
+                        .font(.caption).foregroundStyle(appState.selectedAccounts.isEmpty ? .orange : .green)
                     Picker("Длина имени", selection: $length) {
                         Text("5 символов").tag(5)
                         Text("6 символов").tag(6)
