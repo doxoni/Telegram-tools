@@ -5,14 +5,14 @@ struct UsernameFinderView: View {
     @State private var targetCount = 10
     @State private var candidates: [String] = []
     @State private var isSearching = false
-    @State private var notice = "Проверка доступности подключается через защищённый сервис."
+    @State private var notice = "Сначала добавь и отметь аккаунты в разделе «Аккаунт»."\n    @EnvironmentObject private var appState: AppState
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 titleBlock
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Параметры поиска").font(.headline)
+                    Text("Параметры поиска").font(.headline)\n                    Label("\(appState.selectedAccounts.count) выбранных аккаунтов", systemImage: "person.2")\n                        .font(.caption).foregroundStyle(appState.selectedAccounts.isEmpty ? .orange : .green)
                     Picker("Длина имени", selection: $length) {
                         Text("5 символов").tag(5)
                         Text("6 символов").tag(6)
@@ -25,7 +25,7 @@ struct UsernameFinderView: View {
                     Button(action: generate) {
                         Label("Сгенерировать имена", systemImage: "sparkles")
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
-                    }.buttonStyle(.borderedProminent)
+                    }.buttonStyle(.borderedProminent).disabled(appState.selectedAccounts.isEmpty)
                 }.padding(16).background(panel).clipShape(RoundedRectangle(cornerRadius: 18))
 
                 HStack {
@@ -82,6 +82,6 @@ struct UsernameFinderView: View {
             result.insert(value)
         }
         candidates = result.sorted()
-        notice = "Имена сгенерированы. Реальная проверка Telegram ещё не подключена."
+        notice = "Сгенерировано для пула из \(appState.selectedAccounts.count) выбранных аккаунтов. Проверка занятости заработает после подключения TDLib и авторизации."
     }
 }
