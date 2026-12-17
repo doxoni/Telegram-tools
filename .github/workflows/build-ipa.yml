@@ -25,6 +25,9 @@ jobs:
           unzip -q TelegramTools-starter.zip -d source
           test -f source/TelegramTools/project.yml
 
+      - name: Prepare project configuration
+        run: ruby .github/scripts/prepare_project.rb source/TelegramTools/project.yml
+
       - name: Generate Xcode project
         working-directory: source/TelegramTools
         run: xcodegen generate
