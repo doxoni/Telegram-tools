@@ -1,0 +1,67 @@
+name: Build Telegram Tools IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Extract starter project
+        run: |
+          test -f TelegramTools-starter.zip
+          mkdir -p source
+          unzip -q TelegramTools-starter.zip -d source
+          test -f source/TelegramTools/project.yml
+
+      - name: Generate Xcode project
+        working-directory: source/TelegramTools
+        run: xcodegen generate
+
+      - name: Resolve Swift packages
+        working-directory: source/TelegramTools
+        run: xcodebuild -resolvePackageDependencies -project TelegramTools.xcodeproj -scheme TelegramTools
+
+      - name: Build unsigned app
+        working-directory: source/TelegramTools
+        run: xcodebuild -project TelegramTools.xcodeproj -scheme TelegramTools -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        working-directory: source/TelegramTools
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/TelegramTools.app"
+          test -d "$APP_PATH"
+          mkdir -p ipa/Payload
+          cp -R "$APP_PATH" ipa/Payload/
+          cd ipa
+          /usr/bin/zip -qry ../TelegramTools.ipa Payload
+          cd ..
+          ls -lh TelegramTools.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TelegramTools-IPA
+          path: source/TelegramTools/TelegramTools.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Telegram Tools build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          files: source/TelegramTools/TelegramTools.ipa
+          fail_on_unmatched_files: true
