@@ -39,6 +39,7 @@ end
 config["settings"] ||= {}
 config["settings"]["base"] ||= {}
 config["settings"]["base"]["GENERATE_INFOPLIST_FILE"] = "YES"
+config["settings"]["base"]["ASSETCATALOG_COMPILER_APPICON_NAME"] = "AppIcon"
 
 File.write(path, YAML.dump(config))
 puts "Prepared #{path}; removed unsupported TDLibKit references: #{removed.empty? ? "none" : removed.join(", ")}"
