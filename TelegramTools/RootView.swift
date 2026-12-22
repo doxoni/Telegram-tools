@@ -48,7 +48,7 @@ struct RootView: View {
     private var bottomBar: some View {
         HStack(spacing: 0) {
             tab("at", "Username", 0)
-            tab("trash", "Очистка", 1)
+            tab("broom.fill", "Боты", 1)
             tab("person.crop.circle", "Аккаунт", 2)
             tab("doc.text", "Данные", 3)
             tab("calendar", "Архив", 4)
