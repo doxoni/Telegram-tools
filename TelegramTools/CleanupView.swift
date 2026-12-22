@@ -7,24 +7,39 @@ struct CleanupView: View {
         ("Каналы", "megaphone", "Подписки на каналы"),
         ("Контакты", "person.crop.rectangle.stack", "Сохранённые контакты"),
         ("Заблокированные", "hand.raised", "Список заблокированных"),
-        ("Подозрительные боты", "exclamationmark.shield", "Боты с признаками спама, мошенничества или навязчивых рассылок")
+        ("Подозрительные боты", "exclamationmark.shield", "Боты со спамом, мошенническими ссылками или навязчивыми рассылками")
     ]
 
+    @AppStorage("cleanup.deleteBotChats") private var deleteBotChats = false
+    @AppStorage("cleanup.blockBots") private var blockBots = true
+    @AppStorage("cleanup.previewBeforeAction") private var previewBeforeAction = true
+    @AppStorage("cleanup.keepExceptions") private var keepExceptions = true
     @State private var selected = Set<String>()
     @State private var showConnectionAlert = false
+    @State private var showOptions = false
+
+    private let selectionKey = "telegram.tools.cleanup.selection.v1"
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Telegram Cleanup").font(.system(size: 27, weight: .bold))
-                    Text("Выбери, какие данные нужно обработать").font(.subheadline).foregroundStyle(.secondary)
+                    Label("Очистка ботов", systemImage: "broom.fill")
+                        .font(.system(size: 27, weight: .bold))
+                    Text("Найди подозрительных ботов и выбери действие")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
 
                 HStack {
-                    Button("Выбрать всё") { selected = Set(sections.map(\.0)) }
+                    Button("Выбрать всё") {
+                        selected = Set(sections.map(\.0))
+                        saveSelection()
+                    }
                     Spacer()
-                    Button("Сбросить") { selected.removeAll() }
+                    Button("Сбросить") {
+                        selected.removeAll()
+                        saveSelection()
+                    }
                 }
                 .font(.caption.weight(.semibold))
 
@@ -35,10 +50,12 @@ struct CleanupView: View {
                             set: { enabled in
                                 if enabled { selected.insert(item.0) }
                                 else { selected.remove(item.0) }
+                                saveSelection()
                             }
                         )) {
                             HStack(spacing: 12) {
-                                Image(systemName: item.1).font(.system(size: 18)).foregroundStyle(.blue)
+                                Image(systemName: item.1)
+                                    .font(.system(size: 18)).foregroundStyle(.blue)
                                     .frame(width: 40, height: 40)
                                     .background(Color.blue.opacity(0.13))
                                     .clipShape(RoundedRectangle(cornerRadius: 11))
@@ -55,25 +72,57 @@ struct CleanupView: View {
                     }
                 }
 
-                Button {
-                    showConnectionAlert = true
-                } label: {
-                    Label("Подготовить очистку (\(selected.count))", systemImage: "trash")
+                Button { showOptions = true } label: {
+                    Label("Настройки очистки", systemImage: "gearshape")
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                }
+                .buttonStyle(.bordered)
+
+                Button { showConnectionAlert = true } label: {
+                    Label("Начать очистку (\(selected.count))", systemImage: "trash")
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(selected.isEmpty)
 
-                Label("Выбор категорий уже работает. Реальное получение списков и удаление пока заблокированы: в текущей сборке нет подключённой TDLib/авторизации. Ничего не удаляется без предварительного просмотра и отдельного подтверждения.", systemImage: "info.circle")
+                Label("Настройки и выбранные категории сохраняются автоматически. Перед удалением будет показан список объектов для проверки.", systemImage: "checkmark.shield")
                     .font(.caption).foregroundStyle(.secondary).padding(12)
-                    .background(Color.orange.opacity(0.08))
+                    .background(Color.green.opacity(0.08))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
-            }.padding(20)
+            }
+            .padding(20)
+        }
+        .onAppear { loadSelection() }
+        .sheet(isPresented: $showOptions) {
+            NavigationStack {
+                Form {
+                    Section("Действия с ботами") {
+                        Toggle("Удалять переписку с ботом", isOn: $deleteBotChats)
+                        Toggle("Блокировать найденных ботов", isOn: $blockBots)
+                        Toggle("Показывать список перед действием", isOn: $previewBeforeAction)
+                        Toggle("Сохранять исключения", isOn: $keepExceptions)
+                    }
+                    Section {
+                        Text("Все параметры сохраняются автоматически на этом устройстве.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .navigationTitle("Настройки очистки")
+                .toolbar { Button("Готово") { showOptions = false } }
+            }
         }
         .alert("Telegram ещё не подключён", isPresented: $showConnectionAlert) {
             Button("Понятно", role: .cancel) { }
         } message: {
-            Text("Выбрано категорий: \(selected.count). Сначала нужно подключить TDLib и авторизовать аккаунт. До этого приложение не будет выполнять удаление.")
+            Text("Выбрано категорий: \(selected.count). Сначала подключи TDLib и авторизуй аккаунт. До этого приложение не выполняет удаление.")
         }
+    }
+
+    private func saveSelection() {
+        UserDefaults.standard.set(Array(selected), forKey: selectionKey)
+    }
+
+    private func loadSelection() {
+        selected = Set(UserDefaults.standard.stringArray(forKey: selectionKey) ?? [])
     }
 }
