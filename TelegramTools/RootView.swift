@@ -19,6 +19,7 @@ struct RootView: View {
                     case 3: DataToolsView(auth: dataAuth, report: dataReport)
                     case 4: OfflineArchiveView(store: archiveStore)
                     case 5: AISettingsView()
+                    case 6: GiftMarketplaceView()
                     default: AccountView()
                     }
                 }
@@ -54,6 +55,7 @@ struct RootView: View {
             tab("doc.text", "Данные", 3)
             tab("calendar", "Архив", 4)
             tab("sparkles", "ИИ", 5)
+            tab("gift.fill", "NFT", 6)
         }
         .padding(.top, 10).padding(.bottom, 6)
         .background(Color(red: 0.07, green: 0.085, blue: 0.12))
