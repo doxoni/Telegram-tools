@@ -20,8 +20,7 @@ enum AIProviderKind: String, CaseIterable, Identifiable {
     var models: [String] {
         switch self {
         case .openRouter: return ["openrouter/free", "openai/gpt-4o-mini", "google/gemini-2.0-flash-001"]
-        case .nixory:
-            return ["claude-haiku-5-5:beta", "gemini-3.8-flash:beta", "deepseek-v4.1-flash-1214", "claude-haiku-5-5:delta", "gpt-6-luna:delta", "deepseek-v4.1-flash:delta"]
+        case .nixory: return ["claude-haiku-5-5:beta", "gemini-3.8-flash:beta", "deepseek-v4.1-flash-1214", "claude-haiku-5-5:delta", "gpt-6-luna:delta", "deepseek-v4.1-flash:delta"]
         }
     }
 }
@@ -33,8 +32,9 @@ final class AISettings: ObservableObject {
     @Published var nixoryKey: String { didSet { KeychainStore.set(nixoryKey, key: "ai.nixory.key") } }
 
     init() {
-        provider = AIProviderKind(rawValue: UserDefaults.standard.string(forKey: "ai.provider") ?? "") ?? .nixory
-        model = UserDefaults.standard.string(forKey: "ai.model") ?? provider.defaultModel
+        let savedProvider = AIProviderKind(rawValue: UserDefaults.standard.string(forKey: "ai.provider") ?? "") ?? .nixory
+        provider = savedProvider
+        model = UserDefaults.standard.string(forKey: "ai.model") ?? savedProvider.defaultModel
         openRouterKey = KeychainStore.get("ai.openrouter.key") ?? ""
         nixoryKey = KeychainStore.get("ai.nixory.key") ?? ""
     }
@@ -61,15 +61,9 @@ enum KeychainStore {
     }
 
     static func get(_ key: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccount as String: key,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: key, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 }
@@ -85,12 +79,9 @@ final class AIClient {
         request.httpMethod = "POST"
         request.setValue("Bearer \(settings.apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = ["model": settings.model, "messages": [["role": "user", "content": prompt]]]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["model": settings.model, "messages": [["role": "user", "content": prompt]]])
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw NSError(domain: "AI", code: 502, userInfo: [NSLocalizedDescriptionKey: "Провайдер вернул ошибку"])
-        }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw NSError(domain: "AI", code: 502, userInfo: [NSLocalizedDescriptionKey: "Провайдер вернул ошибку"]) }
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         return ((json?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String ?? ""
     }
