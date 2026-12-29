@@ -108,7 +108,7 @@ jobs:
       - name: Create LiveContainer source
         working-directory: source/TelegramTools
         env:
-          RELEASE_DATE: ${{ github.event.head_commit.timestamp || github.run_started_at }}
+
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/TelegramTools.app"
           PLIST="$APP_PATH/Info.plist"
