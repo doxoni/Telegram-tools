@@ -19,7 +19,7 @@ struct RootView: View {
                     case 3: DataToolsView(auth: dataAuth, report: dataReport)
                     case 4: OfflineArchiveView(store: archiveStore)
                     case 5: AISettingsView()
-                    case 6: GiftMarketplaceView()
+                    case 6: GiftMarketplaceView(auth: dataAuth)
                     default: AccountView()
                     }
                 }
