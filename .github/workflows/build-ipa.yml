@@ -105,7 +105,48 @@ jobs:
           cd ..
           ls -lh TelegramTools.ipa
 
-      - name: Upload IPA artifact
+      - name: Create LiveContainer source
+        working-directory: source/TelegramTools
+        env:
+          RELEASE_DATE: ${{ github.event.head_commit.timestamp || github.run_started_at }}
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/TelegramTools.app"
+          PLIST="$APP_PATH/Info.plist"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
+          APP_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
+          BUILD_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
+          IPA_SIZE=$(stat -f%z TelegramTools.ipa)\n          export BUNDLE_ID APP_VERSION BUILD_VERSION IPA_SIZE
+          cp "$APP_PATH/Assets.car" /dev/null
+          cp "$APP_PATH/AppIcon60x60@2x.png" AppIcon.png 2>/dev/null || find "$APP_PATH" -iname '*AppIcon*' -type f -print -quit | xargs -I{} cp "{}" AppIcon.png
+          python3 - <<'PY'
+          import json, os
+          source = {
+            "name": "Telegram Tools",
+            "subtitle": "Утилиты для Telegram",
+            "description": "Официальный источник обновлений Telegram Tools.",
+            "apps": [{
+              "name": "Telegram Tools",
+              "bundleIdentifier": os.environ["BUNDLE_ID"],
+              "developerName": "doxoni",
+              "subtitle": "Утилиты для Telegram",
+              "localizedDescription": "Telegram Tools — утилиты для Telegram.",
+              "iconURL": "https://github.com/doxoni/Telegram-tools/releases/latest/download/AppIcon.png",
+              "tintColor": "#3390EC",
+              "category": "utilities",
+              "versions": [{
+                "version": os.environ["APP_VERSION"],
+                "buildVersion": os.environ["BUILD_VERSION"],
+                "date": os.environ["RELEASE_DATE"],
+                "downloadURL": "https://github.com/doxoni/Telegram-tools/releases/latest/download/TelegramTools.ipa",
+                "size": int(os.environ["IPA_SIZE"]),
+                "minOSVersion": "16.0"
+              }]
+            }]
+          }
+          with open("apps.json", "w", encoding="utf-8") as f:
+            json.dump(source, f, ensure_ascii=False, indent=2)
+          PY
+\n      - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: TelegramTools-IPA
@@ -119,5 +160,5 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Telegram Tools build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          files: source/TelegramTools/TelegramTools.ipa
+          files: |\n            source/TelegramTools/TelegramTools.ipa\n            source/TelegramTools/apps.json\n            source/TelegramTools/AppIcon.png
           fail_on_unmatched_files: true
