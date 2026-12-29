@@ -107,17 +107,16 @@ jobs:
 
       - name: Create LiveContainer source
         working-directory: source/TelegramTools
-        env:
-
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/TelegramTools.app"
           PLIST="$APP_PATH/Info.plist"
           BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
           APP_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
           BUILD_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
-          IPA_SIZE=$(stat -f%z TelegramTools.ipa)\n          export BUNDLE_ID APP_VERSION BUILD_VERSION IPA_SIZE
-          cp "$APP_PATH/Assets.car" /dev/null
-          cp "$APP_PATH/AppIcon60x60@2x.png" AppIcon.png 2>/dev/null || find "$APP_PATH" -iname '*AppIcon*' -type f -print -quit | xargs -I{} cp "{}" AppIcon.png
+          IPA_SIZE=$(stat -f%z TelegramTools.ipa)
+          RELEASE_DATE=$(date -u +%Y-%m-%d)
+          export BUNDLE_ID APP_VERSION BUILD_VERSION IPA_SIZE RELEASE_DATE
+          cp "$APP_PATH/AppIcon60x60@2x.png" AppIcon.png
           python3 - <<'PY'
           import json, os
           source = {
@@ -146,7 +145,8 @@ jobs:
           with open("apps.json", "w", encoding="utf-8") as f:
             json.dump(source, f, ensure_ascii=False, indent=2)
           PY
-\n      - name: Upload IPA artifact
+
+      - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: TelegramTools-IPA
