@@ -160,5 +160,8 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Telegram Tools build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          files: |\n            source/TelegramTools/TelegramTools.ipa\n            source/TelegramTools/apps.json\n            source/TelegramTools/AppIcon.png
+          files: |
+            source/TelegramTools/TelegramTools.ipa
+            source/TelegramTools/apps.json
+            source/TelegramTools/AppIcon.png
           fail_on_unmatched_files: true
