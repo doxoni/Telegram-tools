@@ -36,6 +36,16 @@ final class GiftMarketplaceService: ObservableObject {
     private let auth: AuthViewModel
     init(auth: AuthViewModel) { self.auth = auth }
 
+    func reset() {
+        searchID = UUID()
+        isLoading = false
+        isLiveData = false
+        listings = []
+        nextOffset = ""
+        errorMessage = ""
+        giftIDs = []
+    }
+
     func search(maxPrice: Double, unit: GiftPriceUnit, query: String) {
         guard auth.step == .ready, let client = auth.client else {
             errorMessage = "Сначала войди в Telegram во вкладке «Аккаунт»"
@@ -111,7 +121,8 @@ final class GiftMarketplaceService: ObservableObject {
                         return
                     }
                     let page = Self.parse(response, maxPrice: maxPrice, unit: unit, query: query)
-                    self.listings.append(contentsOf: page)
+                    let known = Set(self.listings.map(\.id))
+                    self.listings.append(contentsOf: page.filter { !known.contains($0.id) })
                     self.nextOffset = response["next_offset"] as? String ?? ""
                     self.isLiveData = true
                     if self.listings.isEmpty && self.nextOffset.isEmpty {

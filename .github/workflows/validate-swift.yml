@@ -19,6 +19,10 @@ jobs:
         run: |
           swiftc TelegramTools/OfflineArchive.swift tests/archive/main.swift -o "$RUNNER_TEMP/archive-checks"
           "$RUNNER_TEMP/archive-checks"
+      - name: Check AI gift filters
+        run: |
+          swiftc TelegramTools/GiftAIFilters.swift tests/gift-ai/main.swift -o "$RUNNER_TEMP/gift-ai-checks"
+          "$RUNNER_TEMP/gift-ai-checks"
       - name: Typecheck iOS sources without linking TDLib
         run: |
           cat > "$RUNNER_TEMP/td_stub.h" <<'HEADER'
