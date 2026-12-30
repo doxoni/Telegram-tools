@@ -90,7 +90,7 @@ jobs:
 
       - name: Build unsigned app
         working-directory: source/TelegramTools
-        run: xcodebuild -project TelegramTools.xcodeproj -scheme TelegramTools -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+        run: xcodebuild -project TelegramTools.xcodeproj -scheme TelegramTools -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=1.0 CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
 
       - name: Package IPA
         working-directory: source/TelegramTools
@@ -116,7 +116,7 @@ jobs:
           IPA_SIZE=$(stat -f%z TelegramTools.ipa)
           RELEASE_DATE=$(date -u +%Y-%m-%d)
           export BUNDLE_ID APP_VERSION BUILD_VERSION IPA_SIZE RELEASE_DATE
-          cp "$APP_PATH/AppIcon60x60@2x.png" AppIcon.png
+          cp TelegramTools/Assets.xcassets/AppIcon.appiconset/AppIcon.png AppIcon.png
           python3 - <<'PY'
           import json, os
           source = {
