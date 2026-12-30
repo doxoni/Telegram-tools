@@ -6,6 +6,8 @@ struct GiftAIFilters: Equatable {
     let currency: Currency
     let query: String
     let preference: String
+    let backgroundTone: GiftTone
+    let modelTone: GiftTone
 
     enum ParseError: LocalizedError {
         case format, price, currency, text
@@ -14,12 +16,12 @@ struct GiftAIFilters: Equatable {
             case .format: return "ИИ вернул непонятные фильтры. Попробуй описать запрос короче."
             case .price: return "ИИ не указал корректный бюджет."
             case .currency: return "Выбери звёзды или TON."
-            case .text: return "ИИ вернул слишком длинный фильтр."
+            case .text: return "ИИ вернул неподдерживаемый или слишком длинный фильтр."
             }
         }
     }
 
-    static func parse(_ response: String) throws -> GiftAIFilters {
+    static func parse(_ response: String, requestText: String = "") throws -> GiftAIFilters {
         var text = response.trimmingCharacters(in: .whitespacesAndNewlines)
         let fence = String(repeating: "\u{0060}", count: 3)
         if text.hasPrefix(fence), let newline = text.firstIndex(of: "\n"), text.hasSuffix(fence) {
@@ -31,6 +33,8 @@ struct GiftAIFilters: Equatable {
             let currency: String
             let query: String?
             let preference: String?
+            let background_tone: String?
+            let model_tone: String?
         }
         guard let payload = try? JSONDecoder().decode(Payload.self, from: Data(text.utf8)) else {
             throw ParseError.format
@@ -44,6 +48,12 @@ struct GiftAIFilters: Equatable {
         let query = (payload.query ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let preference = (payload.preference ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard query.count <= 100, preference.count <= 2000 else { throw ParseError.text }
-        return GiftAIFilters(maxPrice: payload.max_price, currency: currency, query: query, preference: preference)
+        func tone(_ raw: String?, subject: String) throws -> GiftTone {
+            guard let value = GiftTone(rawValue: raw?.lowercased() ?? "any") else { throw ParseError.text }
+            return value == .any ? GiftTone.inferred(from: requestText, subject: subject) : value
+        }
+        return GiftAIFilters(maxPrice: payload.max_price, currency: currency, query: query, preference: preference,
+            backgroundTone: try tone(payload.background_tone, subject: "background"),
+            modelTone: try tone(payload.model_tone, subject: "model"))
     }
 }

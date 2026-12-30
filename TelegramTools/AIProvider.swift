@@ -77,12 +77,22 @@ final class AIClient {
         let url = URL(string: settings.provider.baseURL + "/chat/completions")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.timeoutInterval = 30
         request.setValue("Bearer \(settings.apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["model": settings.model, "messages": [["role": "user", "content": prompt]]])
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 45
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw NSError(domain: "AI", code: 502, userInfo: [NSLocalizedDescriptionKey: "Провайдер вернул ошибку"]) }
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        return ((json?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String ?? ""
+        let result = ((json?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String ?? ""
+        guard !result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw NSError(domain: "AI", code: 502, userInfo: [NSLocalizedDescriptionKey: "ИИ вернул пустой ответ. Попробуй ещё раз."])
+        }
+        return result
     }
 }

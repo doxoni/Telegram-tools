@@ -21,8 +21,12 @@ jobs:
           "$RUNNER_TEMP/archive-checks"
       - name: Check AI gift filters
         run: |
-          swiftc TelegramTools/GiftAIFilters.swift tests/gift-ai/main.swift -o "$RUNNER_TEMP/gift-ai-checks"
+          swiftc TelegramTools/GiftSearchPlan.swift TelegramTools/GiftAIFilters.swift tests/gift-ai/main.swift -o "$RUNNER_TEMP/gift-ai-checks"
           "$RUNNER_TEMP/gift-ai-checks"
+      - name: Check gift thumbnail colors
+        run: |
+          swiftc TelegramTools/GiftSearchPlan.swift TelegramTools/GiftThumbnailLuminance.swift tests/gift-visual/main.swift -o "$RUNNER_TEMP/gift-visual-checks"
+          "$RUNNER_TEMP/gift-visual-checks"
       - name: Typecheck iOS sources without linking TDLib
         run: |
           cat > "$RUNNER_TEMP/td_stub.h" <<'HEADER'

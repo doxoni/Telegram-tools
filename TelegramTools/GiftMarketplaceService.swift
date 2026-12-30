@@ -26,125 +26,179 @@ final class GiftMarketplaceService: ObservableObject {
     @Published var errorMessage = ""
     @Published var isLiveData = false
     @Published var nextOffset = ""
-
-    private var giftIDs: [String] = []
-    private var searchID = UUID()
-    private var searchMaxPrice = 1500.0
-    private var searchUnit: GiftPriceUnit = .stars
-    private var searchQuery = ""
+    @Published var scanStatus = ""
+    @Published var unknownModels = 0
 
     private let auth: AuthViewModel
+    private var worker: Task<Void, Never>?
+    private var searchID = UUID()
+    private var plan = GiftSearchPlan(ids: [], limit: 1)
+    private var pending: [GiftListing] = []
+    private var maxPrice = 1500.0
+    private var unit: GiftPriceUnit = .stars
+    private var query = ""
+    private var backgroundTone: GiftTone = .any
+    private var modelTone: GiftTone = .any
+    private var thumbnailValues: [Int: Double] = [:]
+    private var unavailableThumbnails = Set<Int>()
     init(auth: AuthViewModel) { self.auth = auth }
 
     func reset() {
+        worker?.cancel()
         searchID = UUID()
         isLoading = false
-        isLiveData = false
         listings = []
+        pending = []
         nextOffset = ""
         errorMessage = ""
-        giftIDs = []
+        scanStatus = ""
+        isLiveData = false
+        unknownModels = 0
+        thumbnailValues = [:]
+        unavailableThumbnails = []
+        plan = GiftSearchPlan(ids: [], limit: 1)
     }
 
-    func search(maxPrice: Double, unit: GiftPriceUnit, query: String) {
+    func search(maxPrice: Double, unit: GiftPriceUnit, query: String,
+                backgroundTone: GiftTone = .any, modelTone: GiftTone = .any) {
         guard auth.step == .ready, let client = auth.client else {
-            errorMessage = "Сначала войди в Telegram во вкладке «Аккаунт»"
-            isLiveData = false
-            return
+            errorMessage = "Сначала войди в Telegram во вкладке «Аккаунт»"; return
         }
+        reset()
+        self.maxPrice = maxPrice
+        self.unit = unit
+        self.query = query
+        self.backgroundTone = backgroundTone
+        self.modelTone = modelTone
+        let token = searchID
         isLoading = true
-        errorMessage = ""
-        isLiveData = false
-        listings = []
-        nextOffset = ""
-        giftIDs = []
-        searchID = UUID()
-        let requestID = searchID
-        searchMaxPrice = maxPrice
-        searchUnit = unit
-        searchQuery = query
-        client.send(["@type": "getAvailableGifts"]) { [weak self] result in
-            Task { @MainActor in
-                guard let self, self.searchID == requestID, self.auth.client === client else { return }
-                switch result {
-                case .failure(let error):
-                    self.isLoading = false
-                    self.errorMessage = error.localizedDescription
-                case .success(let response):
-                    let available = response["gifts"] as? [[String: Any]] ?? []
-                    self.giftIDs = available.compactMap { entry in
-                        guard let gift = entry["gift"] as? [String: Any] else { return nil }
-                        if let id = gift["id"] as? String, id != "0" { return id }
-                        if let id = gift["id"] as? NSNumber, id.int64Value != 0 { return id.stringValue }
-                        return nil
-                    }
-                    guard !self.giftIDs.isEmpty else {
-                        self.isLoading = false
-                        self.errorMessage = "Telegram не вернул коллекции для поиска."
-                        return
-                    }
-                    self.requestPage(client: client, maxPrice: maxPrice, unit: unit, query: query, offset: "")
+        worker = Task {
+            defer { if searchID == token { isLoading = false; updateMore() } }
+            do {
+                let option = try? await request(client, ["@type": "getOption", "name": "gift_resale_search_gift_count_max"], token: token)
+                let limit = (option?["value"] as? NSNumber)?.intValue ?? Int(option?["value"] as? String ?? "") ?? 1
+                let catalog = try await request(client, ["@type": "getAvailableGifts"], token: token)
+                let available = catalog["gifts"] as? [[String: Any]] ?? []
+                let ids: [String] = available.compactMap { entry in
+                    guard let gift = entry["gift"] as? [String: Any],
+                          ((entry["resale_count"] as? NSNumber)?.intValue ?? 1) > 0 else { return nil }
+                    if let id = gift["id"] as? String { return id }
+                    return (gift["id"] as? NSNumber)?.stringValue
                 }
-            }
-        }
-    }
-
-    private func requestPage(client: TDLibClient, maxPrice: Double, unit: GiftPriceUnit, query: String, offset: String) {
-        let requestID = searchID
-        client.send([
-            "@type": "searchGiftsForResale",
-            "gift_ids": giftIDs,
-            "query": query.trimmingCharacters(in: .whitespacesAndNewlines),
-            "reverse_order": false,
-            "for_stars": unit == .stars,
-            "for_grams": unit == .grams,
-            "for_fragment": false,
-            "order": ["@type": "giftForResaleOrderPrice"],
-            "for_crafting": false,
-            "attributes": [],
-            "offset": offset,
-            "limit": 100
-        ]) { [weak self] result in
-            Task { @MainActor in
-                guard let self, self.searchID == requestID, self.auth.client === client else { return }
-                self.isLoading = false
-                switch result {
-                case .failure(let error):
-                    if let telegramError = error as? TDError {
-                        self.errorMessage = "Telegram: \(telegramError.message) (\(telegramError.code))"
-                    } else {
-                        self.errorMessage = error.localizedDescription
-                    }
-                case .success(let response):
-                    guard response["@type"] as? String == "giftsForResale" else {
-                        self.errorMessage = "Telegram вернул неожиданный ответ: \(response["@type"] as? String ?? "неизвестный тип")"
-                        return
-                    }
-                    let page = Self.parse(response, maxPrice: maxPrice, unit: unit, query: query)
-                    let known = Set(self.listings.map(\.id))
-                    self.listings.append(contentsOf: page.filter { !known.contains($0.id) })
-                    self.nextOffset = response["next_offset"] as? String ?? ""
-                    self.isLiveData = true
-                    if self.listings.isEmpty && self.nextOffset.isEmpty {
-                        self.errorMessage = "По этим фильтрам подарков в продаже нет"
-                    } else if !self.nextOffset.isEmpty {
-                        self.errorMessage = "Показана первая страница. Нажми «Ещё» для следующих лотов."
-                    } else {
-                        self.errorMessage = ""
-                    }
-                }
-            }
+                plan = GiftSearchPlan(ids: ids, limit: limit)
+                guard plan.hasMore else { errorMessage = "Telegram не вернул коллекции в продаже."; return }
+                try await scan(client, token: token)
+            } catch { report(error, token: token) }
         }
     }
 
     func loadMore(maxPrice: Double, unit: GiftPriceUnit, query: String) {
-        guard auth.step == .ready, !isLoading, !nextOffset.isEmpty, let client = auth.client else { return }
+        guard !isLoading, auth.step == .ready, let client = auth.client,
+              plan.hasMore || !pending.isEmpty else { return }
+        let token = searchID
         isLoading = true
         errorMessage = ""
-        requestPage(client: client, maxPrice: searchMaxPrice, unit: searchUnit, query: searchQuery, offset: nextOffset)
+        worker = Task {
+            defer { if searchID == token { isLoading = false; updateMore() } }
+            do { try await scan(client, token: token) }
+            catch { report(error, token: token) }
+        }
     }
 
-    private static func parse(_ response: [String: Any], maxPrice: Double, unit: GiftPriceUnit, query: String) -> [GiftListing] {
+    private func request(_ client: TDLibClient, _ body: [String: Any], token: UUID) async throws -> [String: Any] {
+        try Task.checkCancellation()
+        guard token == searchID, auth.client === client, auth.step == .ready else { throw CancellationError() }
+        let result: [String: Any] = try await withCheckedThrowingContinuation { continuation in
+            client.send(body) { continuation.resume(with: $0) }
+        }
+        try Task.checkCancellation()
+        guard token == searchID, auth.client === client, auth.step == .ready else { throw CancellationError() }
+        return result
+    }
+
+    private func scan(_ client: TDLibClient, token: UUID) async throws {
+        var pages = 0, downloads = 0, added = 0
+        while added < 20 {
+            try Task.checkCancellation()
+            if pending.isEmpty {
+                guard plan.hasMore, pages < 3 else { break }
+                scanStatus = "Просматриваю предложения Telegram…"
+                let response = try await request(client, [
+                    "@type": "searchGiftsForResale", "gift_ids": plan.currentIDs, "query": query,
+                    "order": ["@type": "giftForResaleOrderPrice"], "reverse_order": false,
+                    "for_crafting": false, "for_stars": unit == .stars, "for_grams": unit == .grams,
+                    "for_fragment": false, "attributes": [], "offset": plan.offset, "limit": 100
+                ], token: token)
+                guard response["@type"] as? String == "giftsForResale" else {
+                    throw TDError(code: 500, message: "Неожиданный ответ Telegram")
+                }
+                pending = Self.parse(response, maxPrice: maxPrice, unit: unit, query: query, backgroundTone: backgroundTone)
+                plan.advance(nextOffset: response["next_offset"] as? String ?? "")
+                isLiveData = true
+                pages += 1
+                try await Task.sleep(nanoseconds: 300_000_000)
+                if pending.isEmpty { continue }
+            }
+            let candidate = pending[0]
+            if listings.contains(where: { $0.id == candidate.id }) { pending.removeFirst(); continue }
+            if modelTone != .any {
+                let model = candidate.raw["model"] as? [String: Any] ?? [:]
+                let sticker = model["sticker"] as? [String: Any] ?? [:]
+                let thumbnail = sticker["thumbnail"] as? [String: Any] ?? [:]
+                let file = thumbnail["file"] as? [String: Any] ?? [:]
+                guard let fileID = (file["id"] as? NSNumber)?.intValue, fileID != 0 else {
+                    unknownModels += 1; pending.removeFirst(); continue
+                }
+                if thumbnailValues[fileID] == nil && !unavailableThumbnails.contains(fileID) {
+                    guard downloads < 12 else { break }
+                    scanStatus = "Проверяю светлоту моделей…"
+                    let response = try await request(client, [
+                        "@type": "downloadFile", "file_id": fileID, "priority": 1,
+                        "offset": 0, "limit": 0, "synchronous": true
+                    ], token: token)
+                    downloads += 1
+                    let local = response["local"] as? [String: Any] ?? [:]
+                    if local["is_downloading_completed"] as? Bool == true,
+                       let path = local["path"] as? String,
+                       let value = GiftThumbnailLuminance.read(path: path) {
+                        thumbnailValues[fileID] = value
+                    } else { unavailableThumbnails.insert(fileID) }
+                    try await Task.sleep(nanoseconds: 300_000_000)
+                }
+                guard modelTone.matches(thumbnailValues[fileID]) else {
+                    if thumbnailValues[fileID] == nil { unknownModels += 1 }
+                    pending.removeFirst()
+                    continue
+                }
+            }
+            pending.removeFirst()
+            listings.append(candidate)
+            added += 1
+        }
+        listings.sort { $0.priceValue == $1.priceValue ? $0.id < $1.id : $0.priceValue < $1.priceValue }
+        updateMore()
+        scanStatus = ""
+        if listings.isEmpty {
+            errorMessage = nextOffset.isEmpty
+                ? "Подходящих лотов среди проверенных не найдено."
+                : "В этой части подходящих лотов нет. Нажми «Проверить ещё»."
+        } else { errorMessage = "" }
+    }
+
+    private func updateMore() {
+        nextOffset = plan.hasMore || !pending.isEmpty ? "more" : ""
+    }
+
+    private func report(_ error: Error, token: UUID) {
+        guard token == searchID else { return }
+        scanStatus = ""
+        if error is CancellationError { return }
+        if let error = error as? TDError {
+            errorMessage = "Telegram: \(error.message) (\(error.code))."
+        } else { errorMessage = error.localizedDescription }
+    }
+
+    private static func parse(_ response: [String: Any], maxPrice: Double, unit: GiftPriceUnit, query: String, backgroundTone: GiftTone) -> [GiftListing] {
         let items = response["gifts"] as? [[String: Any]] ?? []
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return items.compactMap { wrapper in
@@ -158,6 +212,15 @@ final class GiftMarketplaceService: ObservableObject {
             guard unit != .stars || !tonOnly else { return nil }
             let price = unit == .stars ? stars : grams
             guard price > 0, price <= maxPrice, priceUnit == unit else { return nil }
+
+            let backdrop = gift["backdrop"] as? [String: Any] ?? [:]
+            let colors = backdrop["colors"] as? [String: Any] ?? [:]
+            let center = (colors["center_color"] as? NSNumber)?.intValue
+            let edge = (colors["edge_color"] as? NSNumber)?.intValue
+            let brightness = center.map { c in
+                (GiftTone.brightness(rgb: c) + GiftTone.brightness(rgb: edge ?? c)) / 2
+            }
+            guard backgroundTone.matches(brightness) else { return nil }
 
             let modelObject = gift["model"] as? [String: Any] ?? [:]
             let symbolObject = gift["symbol"] as? [String: Any] ?? [:]
