@@ -27,6 +27,7 @@ struct RootView: View {
                 bottomBar
             }
         }
+        .task { dataAuth.restoreSessionIfNeeded() }
         .tint(Color(red: 0.28, green: 0.62, blue: 0.98))
     }
 
@@ -41,8 +42,8 @@ struct RootView: View {
                 Text("Утилиты для Telegram").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Circle().fill(appState.isConnected ? .green : .orange).frame(width: 8, height: 8)
-            Text(appState.isConnected ? "Подключено" : "Не подключено").font(.caption2).foregroundStyle(.secondary)
+            Circle().fill(dataAuth.step == .ready ? .green : .orange).frame(width: 8, height: 8)
+            Text(dataAuth.step == .ready ? "Подключено" : "Не подключено").font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
     }

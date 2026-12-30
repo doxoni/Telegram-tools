@@ -45,6 +45,18 @@ final class AuthViewModel: ObservableObject {
         }
     }
 
+    private var didRestoreSession = false
+
+    /// Starts the saved session once when the root screen appears.
+    func restoreSessionIfNeeded() {
+        guard !didRestoreSession else { return }
+        didRestoreSession = true
+        guard tg == nil,
+              let account = accounts.first(where: { $0.id == activeId }) else { return }
+        useQR = account.phone.isEmpty
+        startClient(account)
+    }
+
     // MARK: - Аккаунты
 
     /// Подключает введённый аккаунт: добавляет его или обновляет.

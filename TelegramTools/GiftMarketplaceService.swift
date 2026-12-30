@@ -27,6 +27,12 @@ final class GiftMarketplaceService: ObservableObject {
     @Published var isLiveData = false
     @Published var nextOffset = ""
 
+    private var giftIDs: [String] = []
+    private var searchID = UUID()
+    private var searchMaxPrice = 1500.0
+    private var searchUnit: GiftPriceUnit = .stars
+    private var searchQuery = ""
+
     private let auth: AuthViewModel
     init(auth: AuthViewModel) { self.auth = auth }
 
@@ -41,13 +47,48 @@ final class GiftMarketplaceService: ObservableObject {
         isLiveData = false
         listings = []
         nextOffset = ""
-        requestPage(client: client, maxPrice: maxPrice, unit: unit, query: query, offset: "")
+        giftIDs = []
+        searchID = UUID()
+        let requestID = searchID
+        searchMaxPrice = maxPrice
+        searchUnit = unit
+        searchQuery = query
+        client.send(["@type": "getAvailableGifts"]) { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.searchID == requestID, self.auth.client === client else { return }
+                switch result {
+                case .failure(let error):
+                    self.isLoading = false
+                    self.errorMessage = error.localizedDescription
+                case .success(let response):
+                    let available = response["gifts"] as? [[String: Any]] ?? []
+                    self.giftIDs = available.compactMap { entry in
+                        guard let gift = entry["gift"] as? [String: Any] else { return nil }
+                        if let id = gift["id"] as? String, id != "0" { return id }
+                        if let id = gift["id"] as? NSNumber, id.int64Value != 0 { return id.stringValue }
+                        return nil
+                    }
+                    guard !self.giftIDs.isEmpty else {
+                        self.isLoading = false
+                        self.errorMessage = "Telegram не вернул коллекции для поиска."
+                        return
+                    }
+                    self.requestPage(client: client, maxPrice: maxPrice, unit: unit, query: query, offset: "")
+                }
+            }
+        }
     }
 
     private func requestPage(client: TDLibClient, maxPrice: Double, unit: GiftPriceUnit, query: String, offset: String) {
+        let requestID = searchID
         client.send([
             "@type": "searchGiftsForResale",
-            "gift_id": 0,
+            "gift_ids": giftIDs,
+            "query": query.trimmingCharacters(in: .whitespacesAndNewlines),
+            "reverse_order": false,
+            "for_stars": unit == .stars,
+            "for_grams": unit == .grams,
+            "for_fragment": false,
             "order": ["@type": "giftForResaleOrderPrice"],
             "for_crafting": false,
             "attributes": [],
@@ -55,7 +96,7 @@ final class GiftMarketplaceService: ObservableObject {
             "limit": 100
         ]) { [weak self] result in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.searchID == requestID, self.auth.client === client else { return }
                 self.isLoading = false
                 switch result {
                 case .failure(let error):
@@ -86,10 +127,10 @@ final class GiftMarketplaceService: ObservableObject {
     }
 
     func loadMore(maxPrice: Double, unit: GiftPriceUnit, query: String) {
-        guard !isLoading, !nextOffset.isEmpty, let client = auth.client else { return }
+        guard auth.step == .ready, !isLoading, !nextOffset.isEmpty, let client = auth.client else { return }
         isLoading = true
         errorMessage = ""
-        requestPage(client: client, maxPrice: maxPrice, unit: unit, query: query, offset: nextOffset)
+        requestPage(client: client, maxPrice: searchMaxPrice, unit: searchUnit, query: searchQuery, offset: nextOffset)
     }
 
     private static func parse(_ response: [String: Any], maxPrice: Double, unit: GiftPriceUnit, query: String) -> [GiftListing] {
@@ -99,10 +140,12 @@ final class GiftMarketplaceService: ObservableObject {
             guard let gift = wrapper["gift"] as? [String: Any] else { return nil }
             let resale = gift["resale_parameters"] as? [String: Any] ?? [:]
             let stars = (resale["star_count"] as? NSNumber)?.doubleValue ?? 0
-            let grams = ((resale["toncoin_cent_count"] as? NSNumber)?.doubleValue ?? 0) / 100.0
-            let tonOnly = resale["toncoin_only"] as? Bool ?? false
-            let priceUnit: GiftPriceUnit = tonOnly ? .grams : (grams > 0 && stars == 0 ? .grams : .stars)
-            let price = priceUnit == .stars ? stars : grams
+            guard gift["uses_on_chain_resale"] as? Bool != true else { return nil }
+            let grams = ((resale["gram_cent_count"] as? NSNumber)?.doubleValue ?? 0) / 100.0
+            let tonOnly = resale["gram_only"] as? Bool ?? false
+            let priceUnit = unit
+            guard unit != .stars || !tonOnly else { return nil }
+            let price = unit == .stars ? stars : grams
             guard price > 0, price <= maxPrice, priceUnit == unit else { return nil }
 
             let modelObject = gift["model"] as? [String: Any] ?? [:]
