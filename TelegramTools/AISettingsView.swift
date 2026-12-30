@@ -7,7 +7,7 @@ struct AISettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("ИИ для поиска").font(.system(size: 27, weight: .bold))
+                Text("ИИ для поиска").font(.title2.bold())
                 Text("Выбери провайдера и модель. Ключи хранятся в Keychain на устройстве.")
                     .font(.subheadline).foregroundStyle(.secondary)
 

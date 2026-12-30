@@ -27,8 +27,11 @@ final class AuthViewModel: ObservableObject {
     @Published var password = ""
     @Published var log = ""
     @Published var myName = ""
+    @Published var errorMessage = ""
+    @Published var isSubmitting = false
+    @Published var loginHint = ""
 
-    private(set) var myId = 0
+    @Published private(set) var myId = 0
     private var pendingCodeHint: String?
     private var tg: TDLibClient?
 
@@ -38,6 +41,8 @@ final class AuthViewModel: ObservableObject {
     private let activeKey = "activeAccountId"
 
     init() {
+        apiId = UserDefaults.standard.string(forKey: "login.defaultApiId") ?? ""
+        apiHash = UserDefaults.standard.string(forKey: "login.defaultApiHash") ?? ""
         loadAccounts()
         if let acc = accounts.first(where: { $0.id == activeId }) ?? accounts.first {
             activeId = acc.id
@@ -74,11 +79,13 @@ final class AuthViewModel: ObservableObject {
     }
 
     func connect() {
+        errorMessage = ""
         useQR = false
-        guard let id = Int(apiId.trimmingCharacters(in: .whitespaces)),
+        guard let id = Int(apiId.trimmingCharacters(in: .whitespaces)), id > 0,
               !apiHash.trimmingCharacters(in: .whitespaces).isEmpty,
               let normalized = normalizedPhone(phone) else {
-            append("Проверь API ID (число), API Hash и телефон. Телефон должен начинаться с + и содержать код страны.")
+            errorMessage = "Проверь API ID, API Hash и номер с кодом страны."
+            append(errorMessage)
             return
         }
         let account = Account(id: normalized,
@@ -93,12 +100,14 @@ final class AuthViewModel: ObservableObject {
         activeId = account.id
         saveAccounts()
         phone = normalized
+        saveAPISettings()
         startClient(account)
     }
 
     /// Переключает на сохранённый аккаунт.
     func select(_ id: String) {
         guard let account = accounts.first(where: { $0.id == id }) else { return }
+        if activeId == id && step == .ready { return }
         useQR = account.phone.isEmpty
         activeId = id
         saveAccounts()
@@ -123,7 +132,7 @@ final class AuthViewModel: ObservableObject {
 
     /// Запрашивает код ещё раз (Telegram ограничивает частоту, не чаще раза в минуту).
     func resendCode() {
-        tg?.send(["@type": "resendAuthenticationCode", "reason": ["@type": "resendCodeReasonUserRequest"]])
+        sendLogin(["@type": "resendAuthenticationCode", "reason": ["@type": "resendCodeReasonUserRequest"]])
         append("Запросили код повторно.")
     }
 
@@ -143,18 +152,41 @@ final class AuthViewModel: ObservableObject {
         }
     }
 
+    func saveAPISettings() {
+        UserDefaults.standard.set(apiId, forKey: "login.defaultApiId")
+        UserDefaults.standard.set(apiHash, forKey: "login.defaultApiHash")
+    }
+
     func submitCode() {
-        tg?.send(["@type": "checkAuthenticationCode", "code": code])
+        sendLogin(["@type": "checkAuthenticationCode", "code": code.trimmingCharacters(in: .whitespacesAndNewlines)])
     }
 
     func submitPassword() {
-        tg?.send(["@type": "checkAuthenticationPassword", "password": password])
+        sendLogin(["@type": "checkAuthenticationPassword", "password": password])
+    }
+
+    private func sendLogin(_ request: [String: Any]) {
+        guard !isSubmitting, let client = tg else { return }
+        errorMessage = ""
+        isSubmitting = true
+        client.send(request) { [weak self, weak client] result in
+            Task { @MainActor in
+                guard let self, let client, self.tg === client else { return }
+                self.isSubmitting = false
+                if case .failure(let error) = result {
+                    self.errorMessage = (error as? TDError)?.message ?? error.localizedDescription
+                }
+            }
+        }
     }
 
     // MARK: - Клиент TDLib
 
     private func startClient(_ account: Account) {
         closeCurrent()
+        errorMessage = ""
+        isSubmitting = false
+        loginHint = ""
         myId = 0
         myName = ""
         code = ""
@@ -188,6 +220,7 @@ final class AuthViewModel: ObservableObject {
                   let type = state["@type"] as? String else { return }
             if type == "authorizationStateWaitCode" {
                 pendingCodeHint = codeHint(state)
+                loginHint = pendingCodeHint ?? ""
             }
             if type == "authorizationStateWaitOtherDeviceConfirmation" {
                 qrLink = state["link"] as? String ?? ""
@@ -199,6 +232,8 @@ final class AuthViewModel: ObservableObject {
             myId = (update["id"] as? NSNumber)?.intValue ?? 0
             append("Вошли как \(myName).")
         case "error":
+            errorMessage = update["message"] as? String ?? "Ошибка Telegram"
+            isSubmitting = false
             append("Ошибка: \(update["message"] as? String ?? "неизвестная")")
         default:
             break
@@ -216,9 +251,11 @@ final class AuthViewModel: ObservableObject {
                 tg?.send(["@type": "setAuthenticationPhoneNumber", "phone_number": account.phone])
             }
         case "authorizationStateWaitCode":
+            isSubmitting = false
             step = .code
             append(pendingCodeHint ?? "Код отправлен.")
         case "authorizationStateWaitPassword":
+            isSubmitting = false
             step = .password
             append("Нужен пароль двухэтапной проверки.")
         case "authorizationStateReady":
@@ -226,9 +263,15 @@ final class AuthViewModel: ObservableObject {
             code = ""
             password = ""
             step = .ready
+            isSubmitting = false
+            errorMessage = ""
             tg?.send(["@type": "getMe"])
-        case "authorizationStateClosed":
+        case "authorizationStateLoggingOut", "authorizationStateClosed":
             step = .settings
+            myId = 0
+            myName = ""
+            isSubmitting = false
+            errorMessage = "Подключение завершено. Проверь сессию в Telegram."
         default:
             break
         }

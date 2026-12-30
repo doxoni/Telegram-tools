@@ -9,67 +9,98 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.035, green: 0.045, blue: 0.065).ignoresSafeArea()
+            DashboardStyle.background.ignoresSafeArea()
             VStack(spacing: 0) {
-                header
+                HStack {
+                    Label("Telegram Tools", systemImage: "paperplane.fill")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Circle().fill(dataAuth.step == .ready ? .green : .orange).frame(width: 6, height: 6)
+                    Text(dataAuth.step == .ready ? "Подключён" : dataAuth.step == .connecting ? "Подключение…" : "Нет подключения")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }.padding(.horizontal, 18).padding(.vertical, 10)
                 Group {
                     switch selectedTab {
-                    case 0: UsernameFinderView()
-                    case 1: CleanupView()
-                    case 3: DataToolsView(auth: dataAuth, report: dataReport)
-                    case 4: OfflineArchiveView(store: archiveStore)
-                    case 5: AISettingsView()
-                    case 6: GiftMarketplaceView(auth: dataAuth)
-                    default: AccountView()
+                    case 0: home
+                    case 1: GiftMarketplaceView(auth: dataAuth, openAccount: { selectedTab = 4 })
+                    case 2: AISettingsView()
+                    case 3: DataToolsView(auth: dataAuth, report: dataReport, openAccount: { selectedTab = 4 }, archiveStore: archiveStore)
+                    default: AccountView(auth: dataAuth, report: dataReport)
                     }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(spacing: 0) {
+                    tab("square.grid.2x2", "Главная", 0)
+                    tab("gift", "Подарки", 1)
+                    tab("sparkles", "ИИ", 2)
+                    tab("doc.text", "Данные", 3)
+                    tab("person.crop.circle", "Аккаунт", 4)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                bottomBar
+                .padding(.top, 8).padding(.bottom, 6)
+                .background(DashboardStyle.panel)
             }
         }
+        .tint(DashboardStyle.accent)
+        .controlSize(.small)
         .task { dataAuth.restoreSessionIfNeeded() }
-        .tint(Color(red: 0.28, green: 0.62, blue: 0.98))
+        .onChange(of: dataAuth.step) { step in
+            appState.isConnected = step == .ready
+            if step != .ready {
+                dataReport.stop()
+                dataReport.folderDraft = nil
+                dataReport.chats = []
+                dataReport.exportURL = nil
+                dataReport.yearReport = nil
+            } else if !dataAuth.phone.isEmpty {
+                appState.addAccount(phone: dataAuth.phone)
+            }
+        }
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 13).fill(Color.blue.opacity(0.2)).frame(width: 42, height: 42)
-                Image(systemName: "paperplane.fill").foregroundStyle(.blue).font(.system(size: 19))
+    private var home: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Инструменты").font(.title2.bold())
+                    Button { selectedTab = 4 } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.crop.circle.fill").font(.largeTitle)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(dataAuth.myName.isEmpty ? "Telegram-аккаунт" : dataAuth.myName).font(.headline)
+                                Text(dataAuth.step == .ready ? "Подключён" : "Открыть аккаунт").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption)
+                        }.dashboardCard()
+                    }.buttonStyle(.plain)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        NavigationLink { UsernameFinderView() } label: {
+                            DashboardTile(title: "Username", icon: "at", subtitle: "Генератор имён")
+                        }
+                        NavigationLink { CleanupView() } label: {
+                            DashboardTile(title: "Очистка", icon: "broom", subtitle: "Категории и настройки")
+                        }
+                        Button { selectedTab = 1 } label: {
+                            DashboardTile(title: "Подарки", icon: "gift", subtitle: "Telegram Marketplace")
+                        }
+                        Button { selectedTab = 3 } label: {
+                            DashboardTile(title: "Данные", icon: "doc.text", subtitle: "Папки и экспорт")
+                        }
+                    }.buttonStyle(.plain)
+                }.padding(18)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Telegram Tools").font(.system(size: 20, weight: .bold))
-                Text("Утилиты для Telegram").font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Circle().fill(dataAuth.step == .ready ? .green : .orange).frame(width: 8, height: 8)
-            Text(dataAuth.step == .ready ? "Подключено" : "Не подключено").font(.caption2).foregroundStyle(.secondary)
+            .background(DashboardStyle.background)
+            .toolbar(.hidden, for: .navigationBar)
         }
-        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16)
-    }
-
-    private var bottomBar: some View {
-        HStack(spacing: 0) {
-            tab("at", "Username", 0)
-            tab("broom.fill", "Боты", 1)
-            tab("person.crop.circle", "Аккаунт", 2)
-            tab("doc.text", "Данные", 3)
-            tab("calendar", "Архив", 4)
-            tab("sparkles", "ИИ", 5)
-            tab("gift.fill", "NFT", 6)
-        }
-        .padding(.top, 10).padding(.bottom, 6)
-        .background(Color(red: 0.07, green: 0.085, blue: 0.12))
     }
 
     private func tab(_ icon: String, _ title: String, _ index: Int) -> some View {
         Button { selectedTab = index } label: {
-            VStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 18))
                 Text(title).font(.system(size: 10, weight: .medium))
             }
-            .foregroundStyle(selectedTab == index ? Color.blue : Color.gray)
-            .frame(maxWidth: .infinity)
-        }
+            .frame(maxWidth: .infinity, minHeight: 42)
+            .foregroundStyle(selectedTab == index ? DashboardStyle.accent : .gray)
+        }.buttonStyle(.plain)
     }
 }

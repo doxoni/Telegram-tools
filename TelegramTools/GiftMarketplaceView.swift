@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct GiftMarketplaceView: View {
+    private let openAccount: () -> Void
     @ObservedObject private var auth: AuthViewModel
     @StateObject private var store: GiftMarketplaceService
     @StateObject private var aiSettings = AISettings()
@@ -11,7 +12,8 @@ struct GiftMarketplaceView: View {
     @State private var aiResult = ""
     @State private var isRanking = false
 
-    init(auth: AuthViewModel) {
+    init(auth: AuthViewModel, openAccount: @escaping () -> Void = {}) {
+        self.openAccount = openAccount
         self.auth = auth
         _store = StateObject(wrappedValue: GiftMarketplaceService(auth: auth))
     }
@@ -19,9 +21,13 @@ struct GiftMarketplaceView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("NFT-маркет").font(.system(size: 27, weight: .bold))
+                Text("NFT-маркет").font(.title2.bold())
                 Text("Лоты загружаются из Telegram через авторизованный аккаунт.")
                     .font(.subheadline).foregroundStyle(.secondary)
+
+                if auth.step != .ready {
+                    Button("Открыть аккаунт", action: openAccount).buttonStyle(.bordered)
+                }
 
                 VStack(spacing: 10) {
                     Picker("Валюта", selection: $unit) {
@@ -39,7 +45,7 @@ struct GiftMarketplaceView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(store.isLoading)
+                    .disabled(store.isLoading || auth.step != .ready)
                 }
                 .padding(16)
                 .background(Color.white.opacity(0.06))

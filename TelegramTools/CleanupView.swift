@@ -25,7 +25,7 @@ struct CleanupView: View {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Очистка ботов", systemImage: "broom.fill")
-                        .font(.system(size: 27, weight: .bold))
+                        .font(.title2.bold())
                     Text("Найди подозрительных ботов и выбери действие")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -74,13 +74,13 @@ struct CleanupView: View {
 
                 Button { showOptions = true } label: {
                     Label("Настройки очистки", systemImage: "gearshape")
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity).padding(.vertical, 3)
                 }
                 .buttonStyle(.bordered)
 
                 Button { showConnectionAlert = true } label: {
                     Label("Начать очистку (\(selected.count))", systemImage: "trash")
-                        .frame(maxWidth: .infinity).padding(.vertical, 13)
+                        .frame(maxWidth: .infinity).padding(.vertical, 3)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(selected.isEmpty)

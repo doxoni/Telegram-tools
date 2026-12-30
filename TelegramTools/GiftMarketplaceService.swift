@@ -38,7 +38,7 @@ final class GiftMarketplaceService: ObservableObject {
 
     func search(maxPrice: Double, unit: GiftPriceUnit, query: String) {
         guard auth.step == .ready, let client = auth.client else {
-            errorMessage = "Сначала войди в Telegram во вкладке «Данные»"
+            errorMessage = "Сначала войди в Telegram во вкладке «Аккаунт»"
             isLiveData = false
             return
         }

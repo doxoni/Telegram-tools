@@ -21,10 +21,9 @@ extension ReportRunner {
     }
 
     func startYearReport(client: TDLibClient, myId: Int, speed: Speed) {
-        guard !isRunning else { return }
-        isRunning = true
-        isPaused = false
-        worker = Task { await runYearReport(client: client, myId: myId, speed: speed) }
+        // Quarantined after a report of session revocations. Do not send requests.
+        append("Итоги года временно отключены: проверяем проблему с сессиями.")
+        return
     }
 
     private func runYearReport(client: TDLibClient, myId: Int, speed: Speed) async {

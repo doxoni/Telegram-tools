@@ -27,7 +27,7 @@ struct UsernameFinderView: View {
                     }
                     Button(action: generate) {
                         Label("Сгенерировать имена", systemImage: "sparkles")
-                            .frame(maxWidth: .infinity).padding(.vertical, 13)
+                            .frame(maxWidth: .infinity).padding(.vertical, 3)
                     }.buttonStyle(.borderedProminent).disabled(appState.selectedAccounts.isEmpty)
                 }.padding(16).background(panel).clipShape(RoundedRectangle(cornerRadius: 18))
 
@@ -60,7 +60,7 @@ struct UsernameFinderView: View {
 
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Username Finder").font(.system(size: 27, weight: .bold))
+            Text("Username Finder").font(.title2.bold())
             Text("Генерация коротких имён и проверка доступности").font(.subheadline).foregroundStyle(.secondary)
         }
     }
