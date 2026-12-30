@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AccountView: View {
+    @EnvironmentObject private var appState: AppState
     @ObservedObject var auth: AuthViewModel
     @ObservedObject var report: ReportRunner
     @State private var sheet: AccountSheet?
@@ -47,6 +48,22 @@ struct AccountView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).dashboardCard()
                 }
                 if !auth.errorMessage.isEmpty { Text(auth.errorMessage).font(.caption).foregroundStyle(.orange) }
+                DisclosureGroup("Аккаунты для Username") {
+                    if appState.accounts.isEmpty {
+                        Text("После входа аккаунт появится здесь.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    ForEach(appState.accounts) { account in
+                        HStack {
+                            Toggle(account.title, isOn: Binding(
+                                get: { appState.accounts.first(where: { $0.id == account.id })?.isSelected ?? false },
+                                set: { appState.toggleAccount(account.id, selected: $0) }
+                            )).font(.subheadline)
+                            Button(role: .destructive) { appState.removeAccount(account.id) } label: {
+                                Image(systemName: "minus.circle")
+                            }.buttonStyle(.plain).accessibilityLabel("Убрать из пула")
+                        }.padding(.vertical, 4)
+                    }
+                }.dashboardCard()
                 if report.isRunning {
                     Text("Дождись завершения текущей задачи, чтобы сменить аккаунт.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -78,8 +95,12 @@ struct AccountView: View {
             }
             ForEach(auth.accounts) { account in
                 Button {
-                    auth.select(account.id)
-                    sheet = .login
+                    if auth.activeId == account.id && auth.step == .ready {
+                        sheet = nil
+                    } else {
+                        auth.select(account.id)
+                        sheet = .login
+                    }
                 } label: {
                     HStack {
                         Label(account.phone.isEmpty ? "Вход через QR" : account.phone, systemImage: "person.crop.circle")
