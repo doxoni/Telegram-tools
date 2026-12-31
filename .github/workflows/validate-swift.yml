@@ -27,6 +27,10 @@ jobs:
         run: |
           swiftc TelegramTools/GiftSearchPlan.swift TelegramTools/GiftThumbnailLuminance.swift tests/gift-visual/main.swift -o "$RUNNER_TEMP/gift-visual-checks"
           "$RUNNER_TEMP/gift-visual-checks"
+      - name: Check gift collection selection
+        run: |
+          swiftc TelegramTools/GiftCollection.swift tests/gift-collections/main.swift -o "$RUNNER_TEMP/gift-collection-checks"
+          "$RUNNER_TEMP/gift-collection-checks"
       - name: Typecheck iOS sources without linking TDLib
         run: |
           cat > "$RUNNER_TEMP/td_stub.h" <<'HEADER'

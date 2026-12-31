@@ -21,6 +21,11 @@ enum GiftPriceUnit: String, CaseIterable, Identifiable {
 
 @MainActor
 final class GiftMarketplaceService: ObservableObject {
+    @Published var collections: [GiftCollection] = []
+    @Published var isLoadingCollections = false
+    @Published var collectionError = ""
+    private var catalogID = UUID()
+
     @Published var listings: [GiftListing] = []
     @Published var isLoading = false
     @Published var errorMessage = ""
@@ -43,6 +48,35 @@ final class GiftMarketplaceService: ObservableObject {
     private var unavailableThumbnails = Set<Int>()
     init(auth: AuthViewModel) { self.auth = auth }
 
+
+    func clearCollections() {
+        catalogID = UUID()
+        collections = []
+        collectionError = ""
+        isLoadingCollections = false
+    }
+
+    func loadCollections() async {
+        guard auth.step == .ready, let client = auth.client else { return }
+        let token = UUID()
+        catalogID = token
+        isLoadingCollections = true
+        collectionError = ""
+        defer { if catalogID == token { isLoadingCollections = false } }
+        do {
+            let response: [String: Any] = try await withCheckedThrowingContinuation { continuation in
+                client.send(["@type": "getAvailableGifts"]) { continuation.resume(with: $0) }
+            }
+            try Task.checkCancellation()
+            guard catalogID == token, auth.client === client, auth.step == .ready else { return }
+            collections = GiftCollection.parse(response)
+            if collections.isEmpty { collectionError = "Telegram не вернул коллекции в продаже." }
+        } catch {
+            guard catalogID == token, !Task.isCancelled, auth.client === client else { return }
+            collectionError = "Не удалось загрузить коллекции. Попробуй ещё раз."
+        }
+    }
+
     func reset() {
         worker?.cancel()
         searchID = UUID()
@@ -60,7 +94,8 @@ final class GiftMarketplaceService: ObservableObject {
     }
 
     func search(maxPrice: Double, unit: GiftPriceUnit, query: String,
-                backgroundTone: GiftTone = .any, modelTone: GiftTone = .any) {
+                backgroundTone: GiftTone = .any, modelTone: GiftTone = .any,
+                selectedCollectionIDs: Set<String> = []) {
         guard auth.step == .ready, let client = auth.client else {
             errorMessage = "Сначала войди в Telegram во вкладке «Аккаунт»"; return
         }
@@ -78,15 +113,9 @@ final class GiftMarketplaceService: ObservableObject {
                 let option = try? await request(client, ["@type": "getOption", "name": "gift_resale_search_gift_count_max"], token: token)
                 let limit = (option?["value"] as? NSNumber)?.intValue ?? Int(option?["value"] as? String ?? "") ?? 1
                 let catalog = try await request(client, ["@type": "getAvailableGifts"], token: token)
-                let available = catalog["gifts"] as? [[String: Any]] ?? []
-                let ids: [String] = available.compactMap { entry in
-                    guard let gift = entry["gift"] as? [String: Any],
-                          ((entry["resale_count"] as? NSNumber)?.intValue ?? 1) > 0 else { return nil }
-                    if let id = gift["id"] as? String { return id }
-                    return (gift["id"] as? NSNumber)?.stringValue
-                }
-                plan = GiftSearchPlan(ids: ids, limit: limit)
-                guard plan.hasMore else { errorMessage = "Telegram не вернул коллекции в продаже."; return }
+                let ids = GiftCollection.parse(catalog).map(\.id)
+                plan = GiftSearchPlan(ids: GiftCollection.searchIDs(ids, selected: selectedCollectionIDs), limit: limit)
+                guard plan.hasMore else { errorMessage = selectedCollectionIDs.isEmpty ? "Telegram не вернул коллекции в продаже." : "В выбранных коллекциях сейчас нет предложений. Измени выбор."; return }
                 try await scan(client, token: token)
             } catch { report(error, token: token) }
         }

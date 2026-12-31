@@ -7,6 +7,17 @@ struct GiftMarketplaceView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var modeNamespace
     @Namespace private var currencyNamespace
+    @AppStorage("giftMarketplace.selectedCollectionIDs") private var savedCollectionIDs = "[]"
+    private var selectedCollectionIDs: Set<String> {
+        Set((try? JSONDecoder().decode([String].self, from: Data(savedCollectionIDs.utf8))) ?? [])
+    }
+
+    private func saveSelection(_ ids: Set<String>) {
+        if let data = try? JSONEncoder().encode(ids.sorted()), let value = String(data: data, encoding: .utf8) {
+            savedCollectionIDs = value
+        }
+    }
+
     @State private var useAI = true
     @State private var description = ""
     @State private var maxPrice = "1500"
@@ -62,6 +73,10 @@ struct GiftMarketplaceView: View {
         .animation(motion, value: store.listings.count)
         .onAppear { withAnimation(motion) { hasAppeared = true } }
         .onDisappear { cancelAI() }
+        .task(id: "\(auth.activeId)-\(auth.step == .ready)") {
+            store.clearCollections()
+            if auth.step == .ready { await store.loadCollections() }
+        }
         .onChange(of: auth.activeId) { _ in cancelAI(); store.reset() }
         .onChange(of: auth.step) { step in
             if step != .ready { cancelAI(); store.reset() }
@@ -195,6 +210,7 @@ struct GiftMarketplaceView: View {
             TextField("Название модели, фона или символа", text: $query)
                 .font(.subheadline).padding(11).background(Color.black.opacity(0.2))
                 .clipShape(RoundedRectangle(cornerRadius: 10))
+            collectionPicker
             tonePicker("Светлота фона", selection: $backgroundTone)
             tonePicker("Светлота модели", selection: $modelTone)
             if modelTone != .any {
@@ -217,6 +233,61 @@ struct GiftMarketplaceView: View {
             .buttonStyle(GiftActionButtonStyle(prominent: true))
             .disabled(store.isLoading || isPlanning || auth.step != .ready || budget == nil)
         }.dashboardCard()
+    }
+
+
+    private var collectionPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Какие подарки искать").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if !selectedCollectionIDs.isEmpty {
+                    Button("Сбросить") { saveSelection([]) }.font(.caption)
+                }
+            }
+            Text(selectedCollectionIDs.isEmpty ? "Все коллекции" : "Выбрано: \(selectedCollectionIDs.count)")
+                .font(.caption2).foregroundStyle(DashboardStyle.accent)
+            if store.isLoadingCollections {
+                ProgressView("Загружаю коллекции…").font(.caption)
+            }
+            if !store.collections.isEmpty {
+                ScrollView(.horizontal, showsIndicators: true) {
+                    HStack(spacing: 8) {
+                        ForEach(store.collections) { collection in
+                            collectionButton(collection)
+                        }
+                    }.padding(.vertical, 4)
+                }
+            }
+            if !store.collectionError.isEmpty {
+                Text(store.collectionError).font(.caption2).foregroundStyle(.orange)
+                Button("Загрузить снова") { Task { await store.loadCollections() } }
+                    .font(.caption).disabled(store.isLoadingCollections)
+            }
+            Text(auth.step == .ready
+                 ? "Отметь несколько коллекций. Поиск учитывает только отмеченные; без отметок — все."
+                 : "Войди в Telegram, чтобы загрузить список коллекций.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private func collectionButton(_ collection: GiftCollection) -> some View {
+        let selected = selectedCollectionIDs.contains(collection.id)
+        return Button {
+            var ids = selectedCollectionIDs
+            if selected { ids.remove(collection.id) } else { ids.insert(collection.id) }
+            withAnimation(motion) { saveSelection(ids) }
+        } label: {
+            Label(collection.title, systemImage: selected ? "checkmark.circle.fill" : "circle")
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .foregroundStyle(selected ? DashboardStyle.accent : Color.primary)
+                .background(selected ? DashboardStyle.accent.opacity(0.16) : Color.white.opacity(0.06))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .disabled(store.isLoading || isPlanning)
     }
 
     private func tonePicker(_ title: String, selection: Binding<GiftTone>) -> some View {
@@ -356,7 +427,7 @@ struct GiftMarketplaceView: View {
         rankingID = UUID()
         isRanking = false
         aiResult = ""
-        store.search(maxPrice: value, unit: unit, query: query, backgroundTone: backgroundTone, modelTone: modelTone)
+        store.search(maxPrice: value, unit: unit, query: query, backgroundTone: backgroundTone, modelTone: modelTone, selectedCollectionIDs: selectedCollectionIDs)
     }
 
     private func rankGifts() {
