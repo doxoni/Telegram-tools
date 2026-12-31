@@ -31,6 +31,10 @@ jobs:
         run: |
           swiftc TelegramTools/GiftCollection.swift tests/gift-collections/main.swift -o "$RUNNER_TEMP/gift-collection-checks"
           "$RUNNER_TEMP/gift-collection-checks"
+      - name: Check bot search and cleanup requests
+        run: |
+          swiftc TelegramTools/BotCleanupModels.swift tests/bot-cleanup/main.swift -o "$RUNNER_TEMP/bot-cleanup-checks"
+          "$RUNNER_TEMP/bot-cleanup-checks"
       - name: Typecheck iOS sources without linking TDLib
         run: |
           cat > "$RUNNER_TEMP/td_stub.h" <<'HEADER'

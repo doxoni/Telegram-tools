@@ -1,128 +1,156 @@
 import SwiftUI
 
 struct CleanupView: View {
-    private let sections: [(String, String, String)] = [
-        ("Личные чаты", "bubble.left.and.bubble.right", "Переписки и диалоги"),
-        ("Группы", "person.3", "Группы, в которых состоит аккаунт"),
-        ("Каналы", "megaphone", "Подписки на каналы"),
-        ("Контакты", "person.crop.rectangle.stack", "Сохранённые контакты"),
-        ("Заблокированные", "hand.raised", "Список заблокированных"),
-        ("Подозрительные боты", "exclamationmark.shield", "Боты со спамом, мошенническими ссылками или навязчивыми рассылками")
-    ]
+    @ObservedObject private var auth: AuthViewModel
+    @StateObject private var store: BotCleanupService
+    @AppStorage("cleanup.searchAlphabets") private var savedAlphabets = "latin,russian,ukrainian,arabic,persian"
+    @AppStorage("cleanup.includePublicSearch") private var includePublic = true
+    @AppStorage("cleanup.deleteBotChats") private var deleteChats = false
+    @State private var selected = Set<Int>()
+    @State private var showConfirmation = false
+    @State private var confirmedIDs = Set<Int>()
+    @State private var confirmedDelete = false
 
-    @AppStorage("cleanup.deleteBotChats") private var deleteBotChats = false
-    @AppStorage("cleanup.blockBots") private var blockBots = true
-    @AppStorage("cleanup.previewBeforeAction") private var previewBeforeAction = true
-    @AppStorage("cleanup.keepExceptions") private var keepExceptions = true
-    @State private var selected = Set<String>()
-    @State private var showConnectionAlert = false
-    @State private var showOptions = false
+    init(auth: AuthViewModel) {
+        self.auth = auth
+        _store = StateObject(wrappedValue: BotCleanupService(auth: auth))
+    }
 
-    private let selectionKey = "telegram.tools.cleanup.selection.v1"
+    private var alphabets: Set<String> { Set(savedAlphabets.split(separator: ",").map(String.init)) }
+    private var selectable: Set<Int> { Set(store.bots.map(\.id)).subtracting(store.processed) }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Очистка ботов", systemImage: "broom.fill")
-                        .font(.title2.bold())
-                    Text("Найди подозрительных ботов и выбери действие")
-                        .font(.subheadline).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 16) {
+                Label("Боты из поиска", systemImage: "broom.fill").font(.title2.bold())
+                Text("Ищет ботов по буквам, даже когда переписки уже удалены из списка чатов.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                settings
+                if auth.step != .ready {
+                    Text("Сначала войди в Telegram во вкладке «Аккаунт».")
+                        .font(.caption).foregroundStyle(.orange)
                 }
-
                 HStack {
-                    Button("Выбрать всё") {
-                        selected = Set(sections.map(\.0))
-                        saveSelection()
+                    Button("Найти ботов") {
+                        selected = []
+                        store.scan(alphabets: alphabets, includePublic: includePublic)
                     }
-                    Spacer()
-                    Button("Сбросить") {
-                        selected.removeAll()
-                        saveSelection()
-                    }
-                }
-                .font(.caption.weight(.semibold))
-
-                VStack(spacing: 10) {
-                    ForEach(sections, id: \.0) { item in
-                        Toggle(isOn: Binding(
-                            get: { selected.contains(item.0) },
-                            set: { enabled in
-                                if enabled { selected.insert(item.0) }
-                                else { selected.remove(item.0) }
-                                saveSelection()
-                            }
-                        )) {
-                            HStack(spacing: 12) {
-                                Image(systemName: item.1)
-                                    .font(.system(size: 18)).foregroundStyle(.blue)
-                                    .frame(width: 40, height: 40)
-                                    .background(Color.blue.opacity(0.13))
-                                    .clipShape(RoundedRectangle(cornerRadius: 11))
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(item.0).font(.subheadline.weight(.semibold))
-                                    Text(item.2).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .tint(.blue)
-                        .padding(13)
-                        .background(Color(red: 0.085, green: 0.105, blue: 0.15))
-                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                    .buttonStyle(.borderedProminent)
+                    .disabled(store.isRunning || auth.step != .ready || alphabets.isEmpty)
+                    if store.isRunning {
+                        ProgressView()
+                        Button("Остановить") { store.stop() }.buttonStyle(.bordered)
                     }
                 }
-
-                Button { showOptions = true } label: {
-                    Label("Настройки очистки", systemImage: "gearshape")
-                        .frame(maxWidth: .infinity).padding(.vertical, 3)
+                if !store.status.isEmpty { Text(store.status).font(.caption) }
+                if !store.errorMessage.isEmpty {
+                    Text(store.errorMessage).font(.caption).foregroundStyle(.orange)
                 }
-                .buttonStyle(.bordered)
-
-                Button { showConnectionAlert = true } label: {
-                    Label("Начать очистку (\(selected.count))", systemImage: "trash")
-                        .frame(maxWidth: .infinity).padding(.vertical, 3)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(selected.isEmpty)
-
-                Label("Настройки и выбранные категории сохраняются автоматически. Перед удалением будет показан список объектов для проверки.", systemImage: "checkmark.shield")
-                    .font(.caption).foregroundStyle(.secondary).padding(12)
-                    .background(Color.green.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-            }
-            .padding(20)
+                if !store.bots.isEmpty { results }
+            }.padding(18)
         }
-        .onAppear { loadSelection() }
-        .sheet(isPresented: $showOptions) {
-            NavigationStack {
-                Form {
-                    Section("Действия с ботами") {
-                        Toggle("Удалять переписку с ботом", isOn: $deleteBotChats)
-                        Toggle("Блокировать найденных ботов", isOn: $blockBots)
-                        Toggle("Показывать список перед действием", isOn: $previewBeforeAction)
-                        Toggle("Сохранять исключения", isOn: $keepExceptions)
-                    }
-                    Section {
-                        Text("Все параметры сохраняются автоматически на этом устройстве.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                .navigationTitle("Настройки очистки")
-                .toolbar { Button("Готово") { showOptions = false } }
+        .background(DashboardStyle.background)
+        .onDisappear { store.stop() }
+        .onChange(of: auth.activeId) { _ in clear() }
+        .onChange(of: auth.step) { if $0 != .ready { clear() } }
+        .alert(confirmedDelete ? "Заблокировать и удалить переписки?" : "Заблокировать ботов?", isPresented: $showConfirmation) {
+            Button("Отмена", role: .cancel) { confirmedIDs = [] }
+            Button(confirmedDelete ? "Заблокировать и удалить" : "Заблокировать", role: .destructive) {
+                store.block(ids: confirmedIDs, deleteChats: confirmedDelete)
+                selected = []
+                confirmedIDs = []
             }
-        }
-        .alert("Telegram ещё не подключён", isPresented: $showConnectionAlert) {
-            Button("Понятно", role: .cancel) { }
         } message: {
-            Text("Выбрано категорий: \(selected.count). Сначала подключи TDLib и авторизуй аккаунт. До этого приложение не выполняет удаление.")
+            Text("Выбрано ботов: \(confirmedIDs.count). " +
+                 (confirmedDelete ? "История переписок будет удалена у тебя без возможности восстановления. " : "") +
+                 "Публичные боты могут остаться в глобальном поиске после блокировки.")
         }
     }
 
-    private func saveSelection() {
-        UserDefaults.standard.set(Array(selected), forKey: selectionKey)
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Буквы для поиска").font(.headline)
+            ForEach(BotSearchAlphabet.allCases) { alphabet in
+                Toggle(alphabet.title, isOn: Binding(
+                    get: { alphabets.contains(alphabet.rawValue) },
+                    set: { enabled in
+                        var ids = alphabets
+                        if enabled { ids.insert(alphabet.rawValue) } else { ids.remove(alphabet.rawValue) }
+                        savedAlphabets = ids.sorted().joined(separator: ",")
+                    }
+                ))
+            }
+            Toggle("Включать глобальный поиск", isOn: $includePublic)
+            Text("Проверяются локальный и серверный поиск аккаунта, а также публичная выдача, если включена. Повторы удаляются.")
+                .font(.caption2).foregroundStyle(.secondary)
+            Text("Telegram ограничивает выдачу: перебор букв не гарантирует нахождение всех ботов. Появление в поиске само по себе не означает спам.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }.font(.subheadline).dashboardCard().disabled(store.isRunning)
     }
 
-    private func loadSelection() {
-        selected = Set(UserDefaults.standard.stringArray(forKey: selectionKey) ?? [])
+    private var results: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Найдено: \(store.bots.count), выбрано: \(selected.intersection(selectable).count)")
+                .font(.subheadline.weight(.semibold))
+            HStack {
+                Button("Выбрать всех") { selected = selectable }
+                Spacer()
+                Button("Снять выбор") { selected = [] }
+            }.font(.caption).disabled(store.isRunning)
+            Toggle("Также удалять переписку у меня", isOn: $deleteChats)
+                .font(.subheadline).disabled(store.isRunning)
+            Text("Отметь ненужных ботов. Блокировка запретит им писать тебе; из публичного каталога Telegram они не исчезнут.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button {
+                confirmedIDs = selected.intersection(selectable)
+                confirmedDelete = deleteChats
+                showConfirmation = true
+            } label: {
+                Label("Заблокировать выбранных", systemImage: "hand.raised.fill")
+                    .frame(maxWidth: .infinity, minHeight: 40)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(store.isRunning || selected.intersection(selectable).isEmpty || auth.step != .ready)
+            LazyVStack(spacing: 10) {
+                ForEach(store.bots) { bot in
+                    botRow(bot)
+                }
+            }
+        }
+    }
+
+    private func botRow(_ bot: CleanupBot) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: Binding(
+                get: { selected.contains(bot.id) },
+                set: { enabled in
+                    if enabled { selected.insert(bot.id) } else { selected.remove(bot.id) }
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(bot.title).font(.subheadline.weight(.semibold))
+                    if !bot.username.isEmpty {
+                        Text("@\(bot.username)").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }.disabled(store.isRunning || store.processed.contains(bot.id))
+            Text(bot.source).font(.caption2).foregroundStyle(.secondary)
+            if !bot.preview.isEmpty {
+                Text(bot.preview).font(.caption).lineLimit(4)
+            }
+            if let result = store.outcomes[bot.id] {
+                Text(result).font(.caption).foregroundStyle(DashboardStyle.accent)
+            }
+            if !bot.username.isEmpty, let url = URL(string: "https://t.me/\(bot.username)") {
+                Link("Открыть профиль", destination: url).font(.caption)
+            }
+        }.dashboardCard()
+    }
+
+    private func clear() {
+        showConfirmation = false
+        confirmedIDs = []
+        selected = []
+        store.reset()
     }
 }

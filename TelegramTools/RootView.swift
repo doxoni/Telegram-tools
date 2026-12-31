@@ -76,8 +76,8 @@ struct RootView: View {
                         NavigationLink { UsernameFinderView() } label: {
                             DashboardTile(title: "Username", icon: "at", subtitle: "Генератор имён")
                         }
-                        NavigationLink { CleanupView() } label: {
-                            DashboardTile(title: "Очистка", icon: "broom", subtitle: "Категории и настройки")
+                        NavigationLink { CleanupView(auth: dataAuth) } label: {
+                            DashboardTile(title: "Очистка", icon: "broom", subtitle: "Боты из поиска")
                         }
                         Button { selectedTab = 1 } label: {
                             DashboardTile(title: "Подарки", icon: "gift", subtitle: "Telegram Marketplace")
